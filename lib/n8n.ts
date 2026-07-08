@@ -1,5 +1,6 @@
 import "server-only";
 import { SignJWT } from "jose";
+import type { MeetingType } from "@/lib/meeting-types";
 
 function getSecretKey(): Uint8Array {
   const secret = process.env.N8N_JWT_SECRET;
@@ -19,7 +20,12 @@ async function signN8nToken(email: string): Promise<string> {
     .sign(getSecretKey());
 }
 
-export type TriggerInput = { email: string; webUrl: string };
+export type TriggerInput = {
+  email: string;
+  webUrl: string;
+  meetingType: MeetingType;
+  systemMessage: string;
+};
 
 /**
  * Fires the n8n `process-recording` webhook. Returns n8n's ack text
@@ -36,8 +42,13 @@ export async function triggerRecording(input: TriggerInput): Promise<string> {
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
     },
-    // n8n reads these as $json.body.email / $json.body.webUrl
-    body: JSON.stringify({ email: input.email, webUrl: input.webUrl }),
+    // n8n reads these as $json.body.<key>
+    body: JSON.stringify({
+      email: input.email,
+      webUrl: input.webUrl,
+      meetingType: input.meetingType,
+      systemMessage: input.systemMessage,
+    }),
     cache: "no-store",
   });
 

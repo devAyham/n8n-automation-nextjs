@@ -3,8 +3,13 @@
 import { z } from "zod";
 import { auth } from "@/auth";
 import { triggerRecording } from "@/lib/n8n";
+import { MEETING_TYPES } from "@/lib/meeting-types";
 
-const schema = z.object({ webUrl: z.url() });
+const schema = z.object({
+  webUrl: z.url(),
+  meetingType: z.enum(MEETING_TYPES),
+  systemMessage: z.string().trim().min(1).max(4000),
+});
 
 export type TriggerState = { ok: boolean; message: string } | null;
 
@@ -18,13 +23,21 @@ export async function triggerAction(
     return { ok: false, message: "Your session ended. Sign in again to continue." };
   }
 
-  const parsed = schema.safeParse({ webUrl: formData.get("webUrl") });
+  const parsed = schema.safeParse({
+    webUrl: formData.get("webUrl"),
+    meetingType: formData.get("meetingType"),
+    systemMessage: formData.get("systemMessage"),
+  });
   if (!parsed.success) {
-    return { ok: false, message: "Enter a valid recording link (a full https:// URL)." };
+    return {
+      ok: false,
+      message:
+        "Check the form: a valid recording link, a meeting type, and a non-empty prompt are required.",
+    };
   }
 
   try {
-    await triggerRecording({ email, webUrl: parsed.data.webUrl });
+    await triggerRecording({ email, ...parsed.data });
     return {
       ok: true,
       message: "Processing started. A summary will land in Notion and you'll get a Slack note.",
