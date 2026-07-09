@@ -38,7 +38,7 @@ export default async function LoginPage({
               className="size-2 rounded-full bg-signal motion-safe:animate-pulse"
             />
             <span className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
-              Meeting Ops
+              Meeting Ops 2
             </span>
           </div>
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
