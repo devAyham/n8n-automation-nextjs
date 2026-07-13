@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { type ChangeEvent, useActionState, useState } from "react";
 import { triggerAction, type TriggerState } from "@/app/actions/trigger";
 import { PipelineRail } from "@/app/components/pipeline-rail";
@@ -23,6 +24,10 @@ export function TriggerForm() {
     triggerAction,
     null,
   );
+  const searchParams = useSearchParams();
+  const [webUrl, setWebUrl] = useState<string>(
+    () => searchParams.get("path") ?? "",
+  );
   const [meetingType, setMeetingType] = useState<MeetingType>("Sales");
   const [prompt, setPrompt] = useState<string>(DEFAULT_PROMPTS["Sales"]);
   const success = state?.ok === true;
@@ -44,17 +49,18 @@ export function TriggerForm() {
           <Input
             id="webUrl"
             name="webUrl"
-            type="url"
+            type="text"
             required
-            inputMode="url"
             autoComplete="off"
             spellCheck={false}
-            placeholder="https://…sharepoint.com/…/Recordings/meeting.mp4"
+            value={webUrl}
+            onChange={(event) => setWebUrl(event.target.value)}
+            placeholder="/Recordings/meeting.mp4 or https://…sharepoint.com/…"
             className="h-11 font-mono text-sm"
             aria-describedby="webUrl-hint"
           />
           <p id="webUrl-hint" className="text-xs text-muted-foreground">
-            Paste the OneDrive/SharePoint link to a Teams recording.
+            Paste the SharePoint path or link to a Teams recording.
           </p>
         </div>
 

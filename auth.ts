@@ -29,6 +29,7 @@ function redactSecrets(text: string): string {
 }
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
+  trustHost : process.env.AUTH_TRUST_HOST === "true",
   debug: authDebug,
   // Organized, greppable server logs. Errors/warnings always print; `[auth:debug]`
   // only when AUTH_DEBUG=true. Auth.js wraps the real cause in `error.cause`.

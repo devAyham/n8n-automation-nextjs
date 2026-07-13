@@ -6,7 +6,7 @@ import { triggerRecording } from "@/lib/n8n";
 import { MEETING_TYPES } from "@/lib/meeting-types";
 
 const schema = z.object({
-  webUrl: z.url(),
+  webUrl: z.string().trim().min(1).max(2000),
   meetingType: z.enum(MEETING_TYPES),
   systemMessage: z.string().trim().min(1).max(4000),
 });
@@ -37,7 +37,13 @@ export async function triggerAction(
   }
 
   try {
-    await triggerRecording({ email, ...parsed.data });
+    // The path arrives decoded (e.g. "/Recordings/My Meeting.mp4"); re-encode
+    // it so n8n receives the percent-encoded form it expects.
+    await triggerRecording({
+      ...parsed.data,
+      email,
+      webUrl: encodeURIComponent(parsed.data.webUrl),
+    });
     return {
       ok: true,
       message: "Processing started. A summary will land in Notion and you'll get a Slack note.",
