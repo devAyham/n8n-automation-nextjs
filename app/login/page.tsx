@@ -41,7 +41,7 @@ export default async function LoginPage({
             <span className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
               Meeting Ops
             </span>
-            <div> {process.env.AUTH_URL}</div>
+            <div>Hi Hussam : {process.env.AUTH_URL ?? 'null'}</div>
           </div>
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
             Sign in to dispatch recordings
