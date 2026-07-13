@@ -17,9 +17,6 @@ export default async function Home() {
             <span className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
               Meeting Ops
             </span>
-            <div>
-              {process.env.AUTH_URL}
-            </div>
           </div>
           <div className="flex items-center gap-3">
             <span
