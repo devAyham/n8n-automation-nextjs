@@ -25,7 +25,8 @@ export default async function LoginPage({
 
   const { error } = await searchParams;
   const errorMessage = error
-    ? (ERROR_MESSAGES[error] ?? "Sign-in failed. Check the server logs for details.")
+    ? (ERROR_MESSAGES[error] ??
+      "Sign-in failed. Check the server logs for details.")
     : null;
 
   return (
@@ -40,13 +41,14 @@ export default async function LoginPage({
             <span className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
               Meeting Ops
             </span>
+            <div> {process.env.AUTH_URL}</div>
           </div>
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
             Sign in to dispatch recordings
           </h1>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Turn a Teams recording into an AI summary in Notion. Sign in with your
-            work Microsoft account to continue.
+            Turn a Teams recording into an AI summary in Notion. Sign in with
+            your work Microsoft account to continue.
           </p>
         </div>
 
@@ -56,10 +58,15 @@ export default async function LoginPage({
             className="mb-5 rounded-lg border border-destructive/30 bg-destructive/5 px-3.5 py-3 text-sm text-destructive"
           >
             <p className="flex items-start gap-2">
-              <span aria-hidden className="mt-1.5 size-1.5 shrink-0 rounded-full bg-destructive" />
+              <span
+                aria-hidden
+                className="mt-1.5 size-1.5 shrink-0 rounded-full bg-destructive"
+              />
               <span>{errorMessage}</span>
             </p>
-            <p className="mt-1 pl-3.5 font-mono text-[11px] opacity-70">error: {error}</p>
+            <p className="mt-1 pl-3.5 font-mono text-[11px] opacity-70">
+              error: {error}
+            </p>
           </div>
         )}
 
@@ -69,7 +76,11 @@ export default async function LoginPage({
             await signIn("microsoft-entra-id", { redirectTo: "/" });
           }}
         >
-          <Button type="submit" size="lg" className="h-11 w-full gap-2.5 text-sm">
+          <Button
+            type="submit"
+            size="lg"
+            className="h-11 w-full gap-2.5 text-sm"
+          >
             <MicrosoftLogo />
             Continue with Microsoft
           </Button>
