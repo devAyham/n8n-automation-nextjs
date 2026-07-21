@@ -1,0 +1,28 @@
+import "server-only";
+import { after } from "next/server";
+import { runPipeline, type WebhookBody } from "./pipeline";
+
+/**
+ * Fire-and-forget hand-off, shared by the API route and the Server Action.
+ *
+ * Uses Next's `after()` so the caller can respond immediately ("started") while
+ * the pipeline runs in the background. On Vercel this is backed by `waitUntil`
+ * and is bounded by the segment's `maxDuration` — which is why the route and the
+ * page that hosts the form both set `maxDuration = 300`. The real completion
+ * signal is the Slack notice + Notion page, exactly as with n8n.
+ */
+export function startPipeline(
+  input: WebhookBody,
+  log: (msg: string) => void = (msg) => console.log(`[pipeline] ${msg}`),
+): void {
+  after(async () => {
+    log(`Started for ${input.email} (${input.meetingType || "Other"})`);
+    try {
+      await runPipeline(input, log);
+    } catch (err) {
+      // runPipeline handles known failures with Slack notices; this catches the
+      // Development hard-fail and any unexpected throw so it lands in the logs.
+      log(`Pipeline error: ${(err as Error)?.stack || String(err)}`);
+    }
+  });
+}

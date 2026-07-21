@@ -3,6 +3,10 @@ import { auth, signOut } from "@/auth";
 import { TriggerForm } from "@/app/components/trigger-form";
 import { Button } from "@/components/ui/button";
 
+// The form's Server Action runs the pipeline in after() within this route's
+// function; give it the full window (Vercel Pro: up to 300s).
+export const maxDuration = 300;
+
 export default async function Home() {
   const session = await auth();
   const email = session?.user?.email;

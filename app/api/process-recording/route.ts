@@ -1,10 +1,13 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
-import { triggerRecording } from "@/lib/n8n";
+import { startPipeline } from "@/lib/pipeline/start";
 import { MEETING_TYPES } from "@/lib/meeting-types";
 
 export const runtime = "nodejs";
+// The pipeline (Graph + gpt-5-mini + Notion) runs in after(); give it the full
+// window. Requires a Vercel plan that permits long functions (Pro: up to 300s).
+export const maxDuration = 300;
 
 const bodySchema = z.object({
   webUrl: z.url(),
@@ -28,13 +31,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  try {
-    const message = await triggerRecording({ email, ...parsed.data });
-    return Response.json({ ok: true, message }, { status: 202 });
-  } catch (e) {
-    return Response.json(
-      { ok: false, error: e instanceof Error ? e.message : "Upstream error" },
-      { status: 502 },
-    );
-  }
+  // Kick off the pipeline in the background, then ack immediately.
+  startPipeline({ email, ...parsed.data });
+  return Response.json({ ok: true, message: "started" }, { status: 202 });
 }

@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { auth } from "@/auth";
-import { triggerRecording } from "@/lib/n8n";
+import { startPipeline } from "@/lib/pipeline/start";
 import { MEETING_TYPES } from "@/lib/meeting-types";
 
 const schema = z.object({
@@ -37,9 +37,10 @@ export async function triggerAction(
   }
 
   try {
-    // The path arrives decoded (e.g. "/Recordings/My Meeting.mp4"); re-encode
-    // it so n8n receives the percent-encoded form it expects.
-    await triggerRecording({
+    // The path arrives decoded (e.g. "/Recordings/My Meeting.mp4"); re-encode it
+    // so the pipeline's recording match receives the same percent-encoded form
+    // the n8n backend got (its safeDecode comparison depends on this).
+    startPipeline({
       ...parsed.data,
       email,
       webUrl: encodeURIComponent(parsed.data.webUrl),
@@ -50,6 +51,6 @@ export async function triggerAction(
     };
   } catch (e) {
     const detail = e instanceof Error ? e.message : "";
-    return { ok: false, message: `Couldn't reach the workflow.${detail ? ` (${detail})` : ""}` };
+    return { ok: false, message: `Couldn't start processing.${detail ? ` (${detail})` : ""}` };
   }
 }
