@@ -52,7 +52,7 @@ const paragraph = (
 });
 
 /* The DB's title property name is not stored in the workflow (the n8n node
-   abstracted it). Discover it once from the database schema; fall back to "Name". */
+   abstracted it). Discover it once from the database schema; fall back to "Title". */
 let titlePropCache: string | null = null;
 async function getTitleProp(): Promise<string> {
   if (titlePropCache) return titlePropCache;
@@ -63,12 +63,12 @@ async function getTitleProp(): Promise<string> {
     if (res.ok) {
       const db = (await res.json()) as { properties?: Record<string, { type?: string }> };
       const entry = Object.entries(db.properties ?? {}).find(([, v]) => v.type === "title");
-      titlePropCache = entry ? entry[0] : "Name";
+      titlePropCache = entry ? entry[0] : "Title";
     } else {
-      titlePropCache = "Name";
+      titlePropCache = "Title";
     }
   } catch {
-    titlePropCache = "Name";
+    titlePropCache = "Title";
   }
   return titlePropCache;
 }
@@ -83,12 +83,15 @@ export async function createPage(
     const properties: Record<string, unknown> = {
       [titleProp]: { title: rt(data.meetingTitle) },
       Customer: { rich_text: rt(data.customer) },
-      Date: { rich_text: rt(data.meetingDate) },
+      // date property: expects an ISO 8601 string in `start` (null clears it)
+      Date: data.meetingDate ? { date: { start: data.meetingDate } } : { date: null },
       Organizer: { rich_text: rt(data.organizer) },
       Participants: { rich_text: rt(data.participants) },
-      Recording: { rich_text: rt(data.recordingLink) },
-      Status: { rich_text: rt(data.processingStatus) },
-      Type: { rich_text: rt(data.meetingType) },
+      // url property: expects a valid URL string or null (empty string is rejected)
+      Recording: { url: data.recordingLink || null },
+      // select property: Notion auto-creates the option if the name is new (no commas allowed)
+      Status: data.processingStatus ? { select: { name: data.processingStatus } } : { select: null },
+      Type: data.meetingType ? { select: { name: data.meetingType } } : { select: null },
     };
 
     const children = [
