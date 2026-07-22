@@ -1,0 +1,2384 @@
+{
+  "name": "Automated Teams Meeting Recording to Notion with AI Summarization",
+  "nodes": [
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "meetingId",
+              "name": "meetingId",
+              "value": "={{ $json.value[0].id }}",
+              "type": "string"
+            },
+            {
+              "id": "title",
+              "name": "title",
+              "value": "={{ $json.value[0].subject }}",
+              "type": "string"
+            },
+            {
+              "id": "organizerEmail",
+              "name": "organizerEmail",
+              "value": "={{ $json.value[0].participants?.organizer?.upn ?? \"N/A\" }}",
+              "type": "string"
+            },
+            {
+              "id": "organizerName",
+              "name": "organizerName",
+              "value": "={{ $json.value[0].participants?.organizer?.identity?.user?.displayName ?? $json.value[0].participants?.organizer?.upn ?? \"N/A\" }}",
+              "type": "string"
+            },
+            {
+              "id": "participants",
+              "name": "participants",
+              "value": "={{ $json.value[0].participants?.attendees?.map(a => a.identity?.user?.displayName ?? a.upn ?? \"Unknown\") ?? [] }}",
+              "type": "array"
+            },
+            {
+              "id": "startDateTime",
+              "name": "startDateTime",
+              "value": "={{ $json.value[0].startDateTime }}",
+              "type": "string"
+            },
+            {
+              "id": "recordingUrl",
+              "name": "recordingUrl",
+              "value": "={{ $('Share Recording Org-Wide').item.json.link?.webUrl ?? $('Extract Recording Info').item.json.recordingWebUrl }}",
+              "type": "string"
+            },
+            {
+              "id": "transcriptUrl",
+              "name": "transcriptUrl",
+              "value": "={{ $json.value[0].transcriptUrl ?? \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "webUrl",
+              "name": "webUrl",
+              "value": "={{ $json.value[0].joinWebUrl }}",
+              "type": "string"
+            },
+            {
+              "id": "recordingId",
+              "name": "recordingId",
+              "value": "={{ $('Extract Recording Info').item.json.recordingId }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "36fefbb1-77b7-4920-9b12-914a441a033a",
+      "name": "Extract Meeting Metadata",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1408,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.value[0].transcriptContentUrl }}?$format=text/vtt",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "transcriptFile"
+            }
+          }
+        }
+      },
+      "id": "dfe36c4c-8061-4fd0-940c-ccc246d01ee0",
+      "name": "Download Transcript",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -864,
+        432
+      ],
+      "credentials": {
+        "oAuth2Api": {
+          "id": "SPQ9QUkreGkJEj8y",
+          "name": "MS Graph Credentials"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const vttText = $input.item.json.transcriptText;\nconst lines = vttText.split(\"\\n\");\nconst cleanedLines = [];\n\nfor (let i = 0; i < lines.length; i++) {\n  const line = lines[i].trim();\n  if (line && !line.startsWith(\"WEBVTT\") && !line.match(/^\\d{2}:\\d{2}:\\d{2}\\.\\d{3}/)) {\n    cleanedLines.push(line);\n  }\n}\n\nconst cleanText = cleanedLines.join(\"\\n\");\n\nreturn { transcriptClean: cleanText };"
+      },
+      "id": "ffb1a8a4-1f64-4560-ab94-f4500e5b1383",
+      "name": "Clean VTT Formatting",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -464,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Prepare User Context').first().json.meetingType }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "Sales",
+                    "id": "mt-sales"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Sales"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Prepare User Context').first().json.meetingType }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "Business Analyst",
+                    "id": "mt-ba"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Business Analyst"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Prepare User Context').first().json.meetingType }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "Development",
+                    "id": "mt-dev"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Development"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Other"
+        }
+      },
+      "id": "2e0d08f7-1235-4a7d-88cd-ce86b7f33a9b",
+      "name": "Determine Meeting Type",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        -288,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ \"Analyze this sales meeting transcript and extract key information:\\n\\nMeeting: \" + $(\"Extract Meeting Metadata\").item.json.title + \"\\nDate: \" + $(\"Extract Meeting Metadata\").item.json.startDateTime + \"\\nParticipants: \" + $(\"Extract Meeting Metadata\").item.json.participants.join(\", \") + \"\\n\\nTranscript:\\n\" + $json.transcriptClean + \"\\n\\nProvide a structured analysis covering: customer name, pain points discussed, requirements mentioned, objections raised, competitors mentioned, buying signals observed, next steps/action items, and an executive summary.\" }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "={{ $('Prepare User Context').first().json.systemMessage || 'You are an expert sales analyst. Extract structured information from sales meeting transcripts with precision and clarity.' }}"
+        }
+      },
+      "id": "5b6956a3-4915-480d-807d-2496fcbc212f",
+      "name": "Generate Sales Summary",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        0,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        },
+        "builtInTools": {},
+        "options": {
+          "maxTokens": 4000
+        }
+      },
+      "id": "8e267a37-36fb-461c-ab72-14249f9a35a1",
+      "name": "OpenAI GPT-5",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        -208,
+        816
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "4sPIpxaYPXBQCgfS",
+          "name": "n8n free OpenAI API credits"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\"customer\":\"Company name\",\"painPoints\":[\"Pain point 1\",\"Pain point 2\"],\"requirements\":[\"Requirement 1\",\"Requirement 2\"],\"objections\":[\"Objection 1\"],\"competitors\":[\"Competitor 1\"],\"buyingSignals\":[\"Signal 1\"],\"nextSteps\":[\"Action 1\",\"Action 2\"],\"summary\":\"Brief executive summary\"}"
+      },
+      "id": "4ce04bb3-5679-42b6-8725-eb10e0c3136f",
+      "name": "Sales Summary Schema",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        144,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "numberInputs": 4
+      },
+      "id": "b438c5e5-039b-4c85-a2ce-c72eb3b05f3c",
+      "name": "Merge Summaries",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        352,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ \"Analyze this business analysis meeting transcript and extract key information:\\n\\nMeeting: \" + $(\"Extract Meeting Metadata\").item.json.title + \"\\nDate: \" + $(\"Extract Meeting Metadata\").item.json.startDateTime + \"\\nParticipants: \" + $(\"Extract Meeting Metadata\").item.json.participants.join(\", \") + \"\\n\\nTranscript:\\n\" + $json.transcriptClean + \"\\n\\nProvide a structured analysis covering: functional requirements, business rules, decisions made, risks identified, dependencies, stakeholders mentioned, next steps/action items, and an executive summary.\" }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "={{ $('Prepare User Context').first().json.systemMessage || 'You are an expert business analyst. Extract structured information from business analysis meeting transcripts with precision and clarity.' }}"
+        }
+      },
+      "id": "a54be962-bd17-4034-b2db-6be36eb58032",
+      "name": "Generate BA Summary",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        0,
+        304
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\"functionalRequirements\":[\"Requirement 1\",\"Requirement 2\"],\"businessRules\":[\"Rule 1\",\"Rule 2\"],\"decisions\":[\"Decision 1\"],\"risks\":[\"Risk 1\"],\"dependencies\":[\"Dependency 1\"],\"stakeholders\":[\"Stakeholder 1\"],\"nextSteps\":[\"Action 1\",\"Action 2\"],\"summary\":\"Brief executive summary\"}"
+      },
+      "id": "757d2e7c-2def-4718-8fbe-ca016f1dea4f",
+      "name": "BA Summary Schema",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        144,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ \"Summarize this meeting transcript:\\n\\nMeeting: \" + $(\"Extract Meeting Metadata\").item.json.title + \"\\nDate: \" + $(\"Extract Meeting Metadata\").item.json.startDateTime + \"\\nParticipants: \" + $(\"Extract Meeting Metadata\").item.json.participants.join(\", \") + \"\\n\\nTranscript:\\n\" + $json.transcriptClean + \"\\n\\nProvide: key discussion points, decisions made, action items, and a brief summary.\" }}",
+        "options": {
+          "systemMessage": "={{ $('Prepare User Context').first().json.systemMessage || 'You are a helpful meeting assistant. Provide clear, concise summaries of meeting discussions.' }}"
+        }
+      },
+      "id": "4ec120d3-9d7b-4572-8e67-f6fc67a27268",
+      "name": "Generate General Summary",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        0,
+        976
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "meetingTitle",
+              "name": "meetingTitle",
+              "value": "={{ $(\"Extract Meeting Metadata\").item.json.title }}",
+              "type": "string"
+            },
+            {
+              "id": "customer",
+              "name": "customer",
+              "value": "={{ $json.output?.customer ?? \"N/A\" }}",
+              "type": "string"
+            },
+            {
+              "id": "meetingDate",
+              "name": "meetingDate",
+              "value": "={{ $(\"Extract Meeting Metadata\").item.json.startDateTime }}",
+              "type": "string"
+            },
+            {
+              "id": "organizer",
+              "name": "organizer",
+              "value": "={{ $(\"Extract Meeting Metadata\").item.json.organizerName }}",
+              "type": "string"
+            },
+            {
+              "id": "organizerEmail",
+              "name": "organizerEmail",
+              "value": "={{ $(\"Extract Meeting Metadata\").item.json.organizerEmail }}",
+              "type": "string"
+            },
+            {
+              "id": "meetingType",
+              "name": "meetingType",
+              "value": "={{ $('Prepare User Context').first().json.meetingType }}",
+              "type": "string"
+            },
+            {
+              "id": "recordingLink",
+              "name": "recordingLink",
+              "value": "={{ $(\"Extract Meeting Metadata\").item.json.recordingUrl }}",
+              "type": "string"
+            },
+            {
+              "id": "aiSummary",
+              "name": "aiSummary",
+              "value": "={{ JSON.stringify($json.output, null, 2) }}",
+              "type": "string"
+            },
+            {
+              "id": "transcript",
+              "name": "transcript",
+              "value": "={{ $(\"Clean VTT Formatting\").item.json.transcriptClean.substring(0, 2000) }}",
+              "type": "string"
+            },
+            {
+              "id": "participants",
+              "name": "participants",
+              "value": "={{ $(\"Extract Meeting Metadata\").item.json.participants.join(\", \") }}",
+              "type": "string"
+            },
+            {
+              "id": "processingStatus",
+              "name": "processingStatus",
+              "value": "Completed",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "191e9992-b6e5-4324-8dc7-9036d8eddcfb",
+      "name": "Prepare Notion Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        720,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "databaseId": {
+          "__rl": true,
+          "value": "https://app.notion.com/p/l-one/3a439603866980d79d8cf39de9280a9e?v=3a439603866980e1a9c3000ce10723fb",
+          "mode": "url"
+        },
+        "title": "={{ $json.meetingTitle }}",
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "key": "Customer|rich_text",
+              "type": "rich_text",
+              "textContent": "={{ $json.customer }}"
+            },
+            {
+              "key": "Date|rich_text",
+              "type": "rich_text",
+              "textContent": "={{ $json.meetingDate }}"
+            },
+            {
+              "key": "Organizer|rich_text",
+              "type": "rich_text",
+              "textContent": "={{ $json.organizer }}"
+            },
+            {
+              "key": "Participants|rich_text",
+              "type": "rich_text",
+              "textContent": "={{ $json.participants }}"
+            },
+            {
+              "key": "Recording|rich_text",
+              "type": "rich_text",
+              "textContent": "={{ $json.recordingLink }}"
+            },
+            {
+              "key": "Status|rich_text",
+              "type": "rich_text",
+              "textContent": "={{ $json.processingStatus }}"
+            },
+            {
+              "key": "Type|rich_text",
+              "type": "rich_text",
+              "textContent": "={{ $json.meetingType }}"
+            },
+            {
+              "key": "Transcript File|files",
+              "fileUrls": {
+                "fileUrl": [
+                  {
+                    "name": "Transcript File",
+                    "url": "  "
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "blockUi": {
+          "blockValues": [
+            {
+              "richText": true,
+              "text": {
+                "text": [
+                  {
+                    "text": "Summary",
+                    "annotationUi": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "richText": true,
+              "text": {
+                "text": [
+                  {
+                    "text": "={{ $('Format Notion Content').first().json.sc0 }}",
+                    "annotationUi": {}
+                  },
+                  {
+                    "text": "={{ $('Format Notion Content').first().json.sc1 }}",
+                    "annotationUi": {}
+                  }
+                ]
+              }
+            },
+            {
+              "richText": true,
+              "text": {
+                "text": [
+                  {
+                    "text": "=Recording: {{ $json.recordingLink }}",
+                    "annotationUi": {}
+                  }
+                ]
+              }
+            },
+            {
+              "richText": true,
+              "text": {
+                "text": [
+                  {
+                    "text": "Full transcript is attached as a downloadable file — see the Transcript File property or the file below.",
+                    "annotationUi": {
+                      "italic": true
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3ddadb65-fdc0-43a1-9199-165184c0aa26",
+      "name": "Create Notion Page",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        416
+      ],
+      "credentials": {
+        "notionApi": {
+          "id": "SdotQrcUkaNnxsfA",
+          "name": "Notion account 2"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.id }}",
+              "operator": {
+                "type": "string",
+                "operation": "exists"
+              },
+              "rightValue": "",
+              "id": "4eed44a6-3dab-45cf-aa6c-999cb480eef0"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f4df8012-42fa-434a-9a0f-2050b1c67d59",
+      "name": "Check Notion Success",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1072,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "slackMessage",
+              "name": "slackMessage",
+              "value": "={{ \"✅ *Meeting Recording Processed Successfully*\\n\\n*Meeting:* \" + $(\"Prepare Notion Data\").item.json.meetingTitle + \"\\n*Date:* \" + $(\"Prepare Notion Data\").item.json.meetingDate + \"\\n*Type:* \" + $(\"Prepare Notion Data\").item.json.meetingType + \"\\n*Requested by:* \" + $('Prepare User Context').first().json.userEmail + \"\\n\\n*Recording:* \" + $(\"Prepare Notion Data\").item.json.recordingLink + \"\\n*Notion Page:* \" + $(\"Create Notion Page\").item.json.url + \"\\n\\n*Summary:* AI-generated summary and transcript have been added to Notion.\" }}",
+              "type": "string"
+            },
+            {
+              "id": "organizerEmail",
+              "name": "organizerEmail",
+              "value": "={{ $('Prepare User Context').first().json.userEmail }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "37d6da8b-d0b5-4fbf-910a-8e3b0dcf083b",
+      "name": "Prepare Success Message",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2128,
+        352
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "f80e90ae-ac5e-45df-a090-3a8acbc381ea",
+      "name": "Merge Notifications",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        2352,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "slackMessage",
+              "name": "slackMessage",
+              "value": "={{ \"❌ *Meeting Recording Processing Failed*\\n\\n*Meeting:* \" + $(\"Prepare Notion Data\").item.json.meetingTitle + \"\\n*Date:* \" + $(\"Prepare Notion Data\").item.json.meetingDate + \"\\n\\n*Error:* Failed to create Notion page. Please check the workflow execution logs for details.\" }}",
+              "type": "string"
+            },
+            {
+              "id": "organizerEmail",
+              "name": "organizerEmail",
+              "value": "={{ $(\"Prepare Notion Data\").item.json.organizerEmail }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d88a512e-d8fd-4c40-8267-dc940371c3e0",
+      "name": "Prepare Failure Message",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2128,
+        544
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#meetings-summary-automations",
+          "mode": "name"
+        },
+        "text": "={{ $json.slackMessage }}",
+        "otherOptions": {}
+      },
+      "id": "858abe18-a5eb-4bd4-b455-b6a090fcf7fc",
+      "name": "Send Slack Notification",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [
+        2576,
+        448
+      ],
+      "webhookId": "110baefc-c36c-41ff-b2d3-2243ab316e02",
+      "credentials": {
+        "slackApi": {
+          "id": "sEfZCx0rIBAZC9k2",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ \"https://graph.microsoft.com/v1.0/users/\" + $('Prepare User Context').first().json.userId + \"/onlineMeetings/\" + $json.meetingId + \"/transcripts\" }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "e0a3ca46-6a6a-453b-82c8-56b7f10c1947",
+      "name": "Fetch Transcript List",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -1232,
+        432
+      ],
+      "credentials": {
+        "oAuth2Api": {
+          "id": "SPQ9QUkreGkJEj8y",
+          "name": "MS Graph Credentials"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "transcriptText",
+              "name": "transcriptText",
+              "value": "={{ $json.transcriptFile }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4c145528-1ad0-4a89-a7cf-01c5607474ce",
+      "name": "Prepare Transcript Text",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -672,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.microsoft.com/v1.0/users/{{ $json.userId }}/drive/root:/Recordings:/children",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "$select",
+              "value": "id,name,createdDateTime,webUrl,source,file"
+            },
+            {
+              "name": "$top",
+              "value": "200"
+            },
+            {
+              "name": "$orderby",
+              "value": "lastModifiedDateTime desc"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "a7fbbfb4-aff4-44dc-a8e5-73c2b953f9b9",
+      "name": "List Recording Files",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -3168,
+        448
+      ],
+      "credentials": {
+        "oAuth2Api": {
+          "id": "SPQ9QUkreGkJEj8y",
+          "name": "MS Graph Credentials"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "value",
+        "options": {}
+      },
+      "id": "e02dc9e7-da93-432b-9535-a1a37a983066",
+      "name": "Split Recordings",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        -2784,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "f-app",
+              "leftValue": "={{ $json.source.application }}",
+              "rightValue": "Teams",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "f-thread",
+              "leftValue": "={{ $json.source.threadId }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            },
+            {
+              "id": "f-org",
+              "leftValue": "={{ $json.source.meetingOrganizerId }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            },
+            {
+              "id": "f-tid",
+              "leftValue": "={{ $json.source.meetingOrganizerTenantId }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            },
+            {
+              "id": "f-weburl",
+              "leftValue": "={{ decodeURIComponent($json.webUrl || '') }}",
+              "rightValue": "={{ decodeURIComponent($('Prepare User Context').first().json.targetWebUrl || '') }}",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "8f5b6a6a-cddb-498a-af2e-c3a8102bd3a0",
+      "name": "Filter Recent Teams Recordings",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.3,
+      "position": [
+        -2608,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-recid",
+              "name": "recordingId",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "a-thread",
+              "name": "threadId",
+              "value": "={{ $json.source.threadId }}",
+              "type": "string"
+            },
+            {
+              "id": "a-org",
+              "name": "organizerId",
+              "value": "={{ $json.source.meetingOrganizerId }}",
+              "type": "string"
+            },
+            {
+              "id": "a-tid",
+              "name": "tenantId",
+              "value": "={{ $json.source.meetingOrganizerTenantId }}",
+              "type": "string"
+            },
+            {
+              "id": "a-name",
+              "name": "recordingName",
+              "value": "={{ $json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "a-weburl",
+              "name": "recordingWebUrl",
+              "value": "={{ $json.webUrl }}",
+              "type": "string"
+            },
+            {
+              "id": "a-created",
+              "name": "createdDateTime",
+              "value": "={{ $json.createdDateTime }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "dc3d87f4-fafb-4817-921f-ec32e8c0161b",
+      "name": "Extract Recording Info",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -2416,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-joinurl",
+              "name": "joinUrl",
+              "value": "=https://teams.microsoft.com/l/meetup-join/{{ $('Extract Recording Info').item.json.threadId }}/0?context={\"Tid\":\"{{ $('Extract Recording Info').item.json.tenantId }}\",\"Oid\":\"{{ $('Extract Recording Info').item.json.organizerId }}\"}",
+              "type": "string"
+            },
+            {
+              "id": "a-filterval",
+              "name": "filterValue",
+              "value": "=https://teams.microsoft.com/l/meetup-join/{{ $('Extract Recording Info').item.json.threadId }}/0?context={\"Tid\":\"{{ $('Extract Recording Info').item.json.tenantId }}\",\"Oid\":\"{{ $('Extract Recording Info').item.json.organizerId }}\"}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "54566a81-7465-413a-a2f7-36c971e6dcca",
+      "name": "Build Join URL",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -2016,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.microsoft.com/v1.0/users/{{ $('Prepare User Context').first().json.userId }}/onlineMeetings",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "$filter",
+              "value": "={{ \"JoinWebUrl eq '\" + $json.filterValue + \"'\" }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "7c22640e-2d4d-4de7-913a-af9789094b27",
+      "name": "Resolve Online Meeting",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -1840,
+        448
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "oAuth2Api": {
+          "id": "SPQ9QUkreGkJEj8y",
+          "name": "MS Graph Credentials"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "mf-len",
+              "leftValue": "={{ ($json.value || []).length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "2367c8cc-eb5b-4cbf-9a9c-7d57f6fcec48",
+      "name": "Meeting Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -1680,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.microsoft.com/v1.0/users/{{ $('Prepare User Context').first().json.userId }}/events",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "$select",
+              "value": "subject,onlineMeeting,start,end,organizer,attendees"
+            },
+            {
+              "name": "$orderby",
+              "value": "createdDateTime desc"
+            },
+            {
+              "name": "$top",
+              "value": "250"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "613eb6cb-1ec4-4b22-bc73-736bc726b517",
+      "name": "List Calendar Events",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -2144,
+        736
+      ],
+      "credentials": {
+        "oAuth2Api": {
+          "id": "SPQ9QUkreGkJEj8y",
+          "name": "MS Graph Credentials"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const info = $('Extract Recording Info').item.json;\nconst threadId = String(info.threadId || '').toLowerCase();\nconst organizerId = String(info.organizerId || '').toLowerCase();\nconst recordingName = info.recordingName || '';\nconst events = $json.value || [];\nconst decode = (u) => { try { return decodeURIComponent(u).toLowerCase(); } catch (e) { return String(u || '').toLowerCase(); } };\nconst hasThread = (ev) => ev.onlineMeeting && ev.onlineMeeting.joinUrl && decode(ev.onlineMeeting.joinUrl).includes(threadId);\nlet match = events.find(ev => hasThread(ev) && (!organizerId || decode(ev.onlineMeeting.joinUrl).includes(organizerId)));\nif (!match) match = events.find(hasThread);\nif (match) {\n  const url = match.onlineMeeting.joinUrl;\n  return { found: true, authoritativeJoinUrl: url, filterValue: url.replace(/'/g, \"''\"), recordingName };\n}\nreturn { found: false, authoritativeJoinUrl: '', filterValue: '', recordingName };"
+      },
+      "id": "22b9314a-3de5-4943-998c-115c79827ed4",
+      "name": "Match Event By Thread",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1952,
+        736
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "fc-found",
+              "leftValue": "={{ $json.found }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3c57407e-b7b7-4835-8754-a8a0dd34eee3",
+      "name": "Found In Calendar?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -1760,
+        736
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.microsoft.com/v1.0/users/{{ $('Prepare User Context').first().json.userId }}/onlineMeetings",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "$filter",
+              "value": "={{ \"JoinWebUrl eq '\" + $json.filterValue + \"'\" }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "53940b2c-65cd-4ae7-a438-f16ade3c178a",
+      "name": "Re-Resolve Online Meeting",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -1568,
+        720
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "oAuth2Api": {
+          "id": "SPQ9QUkreGkJEj8y",
+          "name": "MS Graph Credentials"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#meetings-summary-automations",
+          "mode": "name"
+        },
+        "text": "=⚠️ *Could not resolve the meeting for this recording*\n\n*Recording:* {{ $('Extract Recording Info').item.json.recordingName }}\n*Requested by:* {{ $('Prepare User Context').first().json.userEmail }}\n*Reason:* {{ $('Resolve Online Meeting').first().json.error?.message || 'No matching online meeting or calendar event found.' }}\n\nNo matching Teams meeting or calendar event was found — ad-hoc 'Meet now' recordings often can't be resolved via Graph, so the transcript couldn't be fetched.",
+        "otherOptions": {}
+      },
+      "id": "4afd9228-2192-4edb-aaa9-e34086ad932f",
+      "name": "Notify Unresolved",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [
+        -1504,
+        912
+      ],
+      "webhookId": "35a47813-52dd-4dd0-8f0f-c4841f95d293",
+      "credentials": {
+        "slackApi": {
+          "id": "sEfZCx0rIBAZC9k2",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ \"https://graph.microsoft.com/v1.0/users/\" + $('Prepare User Context').first().json.userId + \"/drive/items/\" + $json.recordingId + \"/createLink\" }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"type\": \"view\",\n  \"scope\": \"organization\"\n}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "55e3ac39-c4da-4555-8498-898141bd1bd3",
+      "name": "Share Recording Org-Wide",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -2208,
+        448
+      ],
+      "alwaysOutputData": false,
+      "credentials": {
+        "oAuth2Api": {
+          "id": "SPQ9QUkreGkJEj8y",
+          "name": "MS Graph Credentials"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "process-recording",
+        "authentication": "jwtAuth",
+        "options": {}
+      },
+      "id": "f855c26b-0eee-4c16-98c9-402f621a4bf4",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -3936,
+        464
+      ],
+      "webhookId": "b9f51081-e7b0-400b-8fd1-0d0676be8cfe",
+      "credentials": {
+        "jwtAuth": {
+          "id": "poYFTqJmVXHNYer8",
+          "name": "JWT Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://graph.microsoft.com/v1.0/users",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "$filter",
+              "value": "={{ \"mail eq '\" + $json.body.email + \"' or userPrincipalName eq '\" + $json.body.email + \"'\" }}"
+            },
+            {
+              "name": "$select",
+              "value": "id,displayName,mail,userPrincipalName"
+            },
+            {
+              "name": "$top",
+              "value": "1"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "99f5d6d9-0fcd-4e3a-b738-ab45a5ded940",
+      "name": "Get User By Email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -3744,
+        464
+      ],
+      "credentials": {
+        "oAuth2Api": {
+          "id": "SPQ9QUkreGkJEj8y",
+          "name": "MS Graph Credentials"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "uc-userid",
+              "name": "userId",
+              "value": "={{ $json.value[0].id }}",
+              "type": "string"
+            },
+            {
+              "id": "uc-weburl",
+              "name": "targetWebUrl",
+              "value": "={{ $('Webhook').item.json.body.webUrl }}",
+              "type": "string"
+            },
+            {
+              "id": "uc-email",
+              "name": "userEmail",
+              "value": "={{ $('Webhook').item.json.body.email }}",
+              "type": "string"
+            },
+            {
+              "id": "uc-mtype",
+              "name": "meetingType",
+              "value": "={{ $('Webhook').item.json.body.meetingType || 'Other' }}",
+              "type": "string"
+            },
+            {
+              "id": "uc-sysmsg",
+              "name": "systemMessage",
+              "value": "={{ $('Webhook').item.json.body.systemMessage || '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0e4a2437-08ca-4136-ba03-9118f74799de",
+      "name": "Prepare User Context",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -3344,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const output = $input.item.json.output;\nconst titleCase = (k) => k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase()).trim();\nconst fmt = (o) => {\n  if (o == null) return 'No summary was generated.';\n  if (typeof o === 'string') return o;\n  const lines = [];\n  for (const [k, v] of Object.entries(o)) {\n    if (v == null || (Array.isArray(v) && v.length === 0)) continue;\n    if (Array.isArray(v)) {\n      lines.push(titleCase(k) + ':');\n      for (const it of v) lines.push('• ' + (typeof it === 'string' ? it : JSON.stringify(it)));\n      lines.push('');\n    } else if (typeof v === 'object') {\n      lines.push(titleCase(k) + ': ' + JSON.stringify(v));\n    } else {\n      lines.push(titleCase(k) + ': ' + v);\n    }\n  }\n  return lines.join('\\n').trim() || 'No summary was generated.';\n};\nlet summaryText = fmt(output);\nif (summaryText.length > 3800) summaryText = summaryText.slice(0, 3800) + '\\n…(truncated)';\nconst transcript = $('Clean VTT Formatting').first().json.transcriptClean || '';\nconst part = (s, a, b) => { const p = s.slice(a, b); return p.length ? p : ' '; };\nreturn {\n  output,\n  summaryText,\n  sc0: part(summaryText, 0, 1900),\n  sc1: part(summaryText, 1900, 3800),\n  tc0: part(transcript, 0, 1900),\n  tc1: part(transcript, 1900, 3800),\n  tc2: part(transcript, 3800, 5700),\n  tc3: part(transcript, 5700, 7600),\n  tc4: part(transcript, 7600, 9500),\n  tc5: part(transcript, 9500, 11400),\n  transcriptTruncated: transcript.length > 11400\n};"
+      },
+      "id": "c5e8449b-4d9b-481d-b543-2460e8b7ba8e",
+      "name": "Format Notion Content",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        528,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\"featuresDiscussed\":[\"Feature 1\",\"Feature 2\"],\"technicalDecisions\":[\"Decision 1\"],\"architectureNotes\":[\"Note 1\"],\"blockers\":[\"Blocker 1\"],\"bugs\":[\"Bug 1\"],\"dependencies\":[\"Dependency 1\"],\"actionItems\":[\"Action 1\",\"Action 2\"],\"summary\":\"Brief executive summary\"}"
+      },
+      "id": "2dec676a-2a9a-4b4b-8912-a43c50c5e000",
+      "name": "Development Summary Schema",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        144,
+        816
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ \"Analyze this development / engineering meeting transcript and extract key information:\\n\\nMeeting: \" + $(\"Extract Meeting Metadata\").item.json.title + \"\\nDate: \" + $(\"Extract Meeting Metadata\").item.json.startDateTime + \"\\nParticipants: \" + $(\"Extract Meeting Metadata\").item.json.participants.join(\", \") + \"\\n\\nTranscript:\\n\" + $json.transcriptClean + \"\\n\\nProvide a structured analysis covering: features discussed, technical decisions, architecture notes, blockers, bugs, dependencies, next steps/action items, and an executive summary.\" }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "={{ $('Prepare User Context').first().json.systemMessage || 'You are an expert engineering lead. Extract structured, technically precise information from development meeting transcripts.' }}"
+        }
+      },
+      "id": "f0b5b934-d470-494c-9b7e-05b7eb813632",
+      "name": "Generate Development Summary",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        0,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "uf-1",
+              "leftValue": "={{ ($json.value || []).length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "191b38f9-36cf-4e96-9bc8-9305f2529367",
+      "name": "User Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -3536,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#meetings-summary-automations",
+          "mode": "name"
+        },
+        "text": "=⚠️ *Recording request failed*\n\nNo Microsoft user found for *{{ $('Webhook').item.json.body.email }}*. The recording was not processed.",
+        "otherOptions": {}
+      },
+      "id": "223f3844-fe97-4813-a3b7-a46cb332f549",
+      "name": "Notify User Not Found",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [
+        -3344,
+        640
+      ],
+      "webhookId": "4359124f-8cb5-4fb9-b2e5-9157cb9d3fcf",
+      "credentials": {
+        "slackApi": {
+          "id": "sEfZCx0rIBAZC9k2",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "rp-1",
+              "leftValue": "={{ ($json.value || []).filter(f => decodeURIComponent(f.webUrl || '').includes(decodeURIComponent($('Prepare User Context').first().json.targetWebUrl || ''))).length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ce328995-d6c2-4d22-801f-09c70a44016c",
+      "name": "Recording Present?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -2992,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#meetings-summary-automations",
+          "mode": "name"
+        },
+        "text": "=⚠️ *Recording not found or not ready yet*\n\n*Requested by:* {{ $('Prepare User Context').first().json.userEmail }}\n*Link:* {{ $('Prepare User Context').first().json.targetWebUrl }}\n\nIt may still be uploading — try again in a few minutes.",
+        "otherOptions": {}
+      },
+      "id": "1a45e7c1-fcfa-4919-961b-b29eafc4a289",
+      "name": "Notify Recording Not Found",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [
+        -2784,
+        656
+      ],
+      "webhookId": "7ae91c8e-1de5-4a7a-9438-bbddd646a669",
+      "credentials": {
+        "slackApi": {
+          "id": "sEfZCx0rIBAZC9k2",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "ta-1",
+              "leftValue": "={{ ($json.value || []).length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "69ec276d-eb8b-47b4-81a2-4c1c1294e0a7",
+      "name": "Transcript Available?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -1056,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#meetings-summary-automations",
+          "mode": "name"
+        },
+        "text": "=⚠️ *No transcript available*\n\n*Meeting:* {{ $('Extract Meeting Metadata').item.json.title }}\n*Requested by:* {{ $('Prepare User Context').first().json.userEmail }}\n\nTranscription may have been off, or the transcript isn't ready yet.",
+        "otherOptions": {}
+      },
+      "id": "f257d1d1-932b-405e-a231-db7ba5778c0e",
+      "name": "Notify No Transcript",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [
+        -864,
+        592
+      ],
+      "webhookId": "e611b37c-8883-44e2-a4cc-633e39064bc8",
+      "credentials": {
+        "slackApi": {
+          "id": "sEfZCx0rIBAZC9k2",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#meetings-summary-automations",
+          "mode": "name"
+        },
+        "text": "=❌ *AI summarization failed*\n\n*Meeting:* {{ $('Extract Meeting Metadata').item.json.title }}\n*Requested by:* {{ $('Prepare User Context').first().json.userEmail }}\n\nThe recording was not summarized — check the execution log for details.",
+        "otherOptions": {}
+      },
+      "id": "3bd08472-b49c-4e10-936e-114889316b91",
+      "name": "Notify AI Failure",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [
+        352,
+        672
+      ],
+      "webhookId": "6f59ce73-c755-4388-878d-2ad20570dea0",
+      "credentials": {
+        "slackApi": {
+          "id": "sEfZCx0rIBAZC9k2",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.notion.com/v1/file_uploads",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "notionApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Notion-Version",
+              "value": "2022-06-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ filename: ($('Prepare Notion Data').item.json.meetingTitle || 'meeting') + '-transcript.txt', content_type: 'text/plain' }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "e62842e9-361b-4820-a279-5fb156d5a502",
+      "name": "Create File Upload",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1296,
+        320
+      ],
+      "credentials": {
+        "notionApi": {
+          "id": "SdotQrcUkaNnxsfA",
+          "name": "Notion account 2"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const text = $('Clean VTT Formatting').first().json.transcriptClean || '';\nconst rawTitle = $('Prepare Notion Data').first().json.meetingTitle || 'meeting';\nconst safe = String(rawTitle).replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'meeting';\nconst fileName = safe + '-transcript.txt';\nconst b64 = Buffer.from(text, 'utf-8').toString('base64');\nreturn { json: { fileName }, binary: { data: { data: b64, mimeType: 'text/plain', fileName, fileExtension: 'txt' } } };"
+      },
+      "id": "1e0889d2-1328-48b2-9cfe-1d3d6b065a1f",
+      "name": "Transcript To File",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1456,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Create File Upload').item.json.upload_url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "notionApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Notion-Version",
+              "value": "2022-06-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "02089022-68ba-498c-a42b-cf1463c5dd5a",
+      "name": "Upload Transcript",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1616,
+        320
+      ],
+      "credentials": {
+        "notionApi": {
+          "id": "SdotQrcUkaNnxsfA",
+          "name": "Notion account 2"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ 'https://api.notion.com/v1/pages/' + $('Create Notion Page').item.json.id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "notionApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Notion-Version",
+              "value": "2022-06-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ properties: { 'Transcript File': { files: [ { name: ($('Prepare Notion Data').item.json.meetingTitle || 'meeting') + '-transcript.txt', type: 'file_upload', file_upload: { id: $('Create File Upload').item.json.id } } ] } } }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "685c0e5d-a253-414b-8f5f-53acc135cb90",
+      "name": "Set Transcript File Property",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1776,
+        320
+      ],
+      "credentials": {
+        "notionApi": {
+          "id": "SdotQrcUkaNnxsfA",
+          "name": "Notion account 2"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ 'https://api.notion.com/v1/blocks/' + $('Create Notion Page').item.json.id + '/children' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "notionApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Notion-Version",
+              "value": "2022-06-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ children: [ { object: 'block', type: 'file', file: { type: 'file_upload', file_upload: { id: $('Create File Upload').item.json.id } } } ] }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "ba72a9f1-c979-486e-bf64-31170d8ff8f2",
+      "name": "Attach Transcript To Page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1936,
+        320
+      ],
+      "credentials": {
+        "notionApi": {
+          "id": "SdotQrcUkaNnxsfA",
+          "name": "Notion account 2"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Extract Meeting Metadata": {
+      "main": [
+        [
+          {
+            "node": "Fetch Transcript List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Transcript": {
+      "main": [
+        [
+          {
+            "node": "Prepare Transcript Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean VTT Formatting": {
+      "main": [
+        [
+          {
+            "node": "Determine Meeting Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Determine Meeting Type": {
+      "main": [
+        [
+          {
+            "node": "Generate Sales Summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Generate BA Summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Generate Development Summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Generate General Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Sales Summary": {
+      "main": [
+        [
+          {
+            "node": "Merge Summaries",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify AI Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI GPT-5": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Generate Sales Summary",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Generate BA Summary",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Generate General Summary",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Generate Development Summary",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sales Summary Schema": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Generate Sales Summary",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate BA Summary": {
+      "main": [
+        [
+          {
+            "node": "Merge Summaries",
+            "type": "main",
+            "index": 1
+          }
+        ],
+        [
+          {
+            "node": "Notify AI Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "BA Summary Schema": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Generate BA Summary",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Notion Data": {
+      "main": [
+        [
+          {
+            "node": "Create Notion Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Notion Page": {
+      "main": [
+        [
+          {
+            "node": "Check Notion Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Notion Success": {
+      "main": [
+        [
+          {
+            "node": "Create File Upload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Failure Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Success Message": {
+      "main": [
+        [
+          {
+            "node": "Merge Notifications",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Notifications": {
+      "main": [
+        [
+          {
+            "node": "Send Slack Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Failure Message": {
+      "main": [
+        [
+          {
+            "node": "Merge Notifications",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Prepare Transcript Text": {
+      "main": [
+        [
+          {
+            "node": "Clean VTT Formatting",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Recordings": {
+      "main": [
+        [
+          {
+            "node": "Filter Recent Teams Recordings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Recent Teams Recordings": {
+      "main": [
+        [
+          {
+            "node": "Extract Recording Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Join URL": {
+      "main": [
+        [
+          {
+            "node": "Resolve Online Meeting",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Online Meeting": {
+      "main": [
+        [
+          {
+            "node": "Meeting Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Meeting Found?": {
+      "main": [
+        [
+          {
+            "node": "Extract Meeting Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "List Calendar Events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Calendar Events": {
+      "main": [
+        [
+          {
+            "node": "Match Event By Thread",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match Event By Thread": {
+      "main": [
+        [
+          {
+            "node": "Found In Calendar?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Found In Calendar?": {
+      "main": [
+        [
+          {
+            "node": "Re-Resolve Online Meeting",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify Unresolved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Re-Resolve Online Meeting": {
+      "main": [
+        [
+          {
+            "node": "Extract Meeting Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Share Recording Org-Wide": {
+      "main": [
+        [
+          {
+            "node": "Build Join URL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Get User By Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare User Context": {
+      "main": [
+        [
+          {
+            "node": "List Recording Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Summaries": {
+      "main": [
+        [
+          {
+            "node": "Format Notion Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Notion Content": {
+      "main": [
+        [
+          {
+            "node": "Prepare Notion Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Development Summary": {
+      "main": [
+        [
+          {
+            "node": "Merge Summaries",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Generate General Summary": {
+      "main": [
+        [
+          {
+            "node": "Merge Summaries",
+            "type": "main",
+            "index": 3
+          }
+        ],
+        [
+          {
+            "node": "Notify AI Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Development Summary Schema": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Generate Development Summary",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get User By Email": {
+      "main": [
+        [
+          {
+            "node": "User Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "User Found?": {
+      "main": [
+        [
+          {
+            "node": "Prepare User Context",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify User Not Found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Recording Files": {
+      "main": [
+        [
+          {
+            "node": "Recording Present?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recording Present?": {
+      "main": [
+        [
+          {
+            "node": "Split Recordings",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify Recording Not Found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Transcript List": {
+      "main": [
+        [
+          {
+            "node": "Transcript Available?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcript Available?": {
+      "main": [
+        [
+          {
+            "node": "Download Transcript",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify No Transcript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Recording Info": {
+      "main": [
+        [
+          {
+            "node": "Share Recording Org-Wide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create File Upload": {
+      "main": [
+        [
+          {
+            "node": "Transcript To File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcript To File": {
+      "main": [
+        [
+          {
+            "node": "Upload Transcript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload Transcript": {
+      "main": [
+        [
+          {
+            "node": "Set Transcript File Property",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Transcript File Property": {
+      "main": [
+        [
+          {
+            "node": "Attach Transcript To Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attach Transcript To Page": {
+      "main": [
+        [
+          {
+            "node": "Prepare Success Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "f45d9793-74de-4751-9c5d-7c68763953ab",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "b7415bd36c61005d84f0c0c1f022269f3af3b05ab5202471b800bfea3edaf92b"
+  },
+  "nodeGroups": [],
+  "id": "GpNHGAWdS942aYkG",
+  "tags": []
+}
