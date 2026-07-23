@@ -22,7 +22,17 @@ export function startPipeline(
     } catch (err) {
       // runPipeline handles known failures with Slack notices; this catches the
       // Development hard-fail and any unexpected throw so it lands in the logs.
-      log(`Pipeline error: ${(err as Error)?.stack || String(err)}`);
+      // `fetch failed` is undici's generic wrapper — the real reason (ENOTFOUND,
+      // ECONNREFUSED, socket teardown when the host freezes the compute, TLS,
+      // etc.) lives on `err.cause`, so surface it explicitly.
+      const e = err as Error & { cause?: unknown };
+      const cause =
+        e?.cause instanceof Error
+          ? `${e.cause.name}: ${e.cause.message}`
+          : e?.cause
+            ? String(e.cause)
+            : "";
+      log(`Pipeline error: ${e?.stack || String(err)}${cause ? ` | cause: ${cause}` : ""}`);
     }
   });
 }
