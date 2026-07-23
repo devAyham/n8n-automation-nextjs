@@ -13,6 +13,22 @@ const schema = z.object({
 
 export type TriggerState = { ok: boolean; message: string } | null;
 
+
+function canonicalizeWebUrl(input: string): string {
+  let decoded = input;
+  for (let i = 0; i < 5; i++) {
+    let next: string;
+    try {
+      next = decodeURIComponent(decoded);
+    } catch {
+      break; // malformed percent-encoding — stop and encode what we have
+    }
+    if (next === decoded) break; // stable — fully decoded
+    decoded = next;
+  }
+  return encodeURIComponent(decoded);
+}
+
 export async function triggerAction(
   _prev: TriggerState,
   formData: FormData,
@@ -37,13 +53,15 @@ export async function triggerAction(
   }
 
   try {
-    // The path arrives decoded (e.g. "/Recordings/My Meeting.mp4"); re-encode it
-    // so the pipeline's recording match receives the same percent-encoded form
-    // the n8n backend got (its safeDecode comparison depends on this).
+    // The path may arrive decoded ("/Recordings/My Meeting.mp4") or already
+    // encoded ("/Recordings/My%20Meeting.mp4"). Canonicalize to the single
+    // percent-encoded form the pipeline's safeDecode comparison expects, so
+    // either input matches the recording (a pasted-encoded path was previously
+    // double-encoded here and never found).
     startPipeline({
       ...parsed.data,
       email,
-      webUrl: encodeURIComponent(parsed.data.webUrl),
+      webUrl: canonicalizeWebUrl(parsed.data.webUrl),
     });
     return {
       ok: true,
