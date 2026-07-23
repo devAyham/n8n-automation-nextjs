@@ -34,6 +34,9 @@ const jsonHeaders = (): Record<string, string> => ({
   "Content-Type": "application/json",
 });
 
+// CloudWatch debug logging for every Notion HTTP call. Never logs the integration token.
+const dlog = (msg: string): void => console.log(`[notion] ${msg}`);
+
 // Notion rich_text segments cap at 2000 chars.
 const rt = (content: string) => [{ type: "text", text: { content: (content ?? "").slice(0, 2000) } }];
 
@@ -60,6 +63,7 @@ async function getTitleProp(): Promise<string> {
     const res = await fetch(`${config.notion.baseUrl}/databases/${config.notion.databaseId}`, {
       headers: jsonHeaders(),
     });
+    dlog(`GET database schema -> ${res.status}`);
     if (res.ok) {
       const db = (await res.json()) as { properties?: Record<string, { type?: string }> };
       const entry = Object.entries(db.properties ?? {}).find(([, v]) => v.type === "title");
@@ -67,6 +71,7 @@ async function getTitleProp(): Promise<string> {
     } else {
       titlePropCache = "Title";
     }
+    dlog(`resolved title property = "${titlePropCache}"`);
   } catch {
     titlePropCache = "Title";
   }
@@ -116,12 +121,14 @@ export async function createPage(
       }),
     });
 
+    dlog(`POST /pages -> ${res.status}`);
     if (!res.ok) {
       const detail = await res.text().catch(() => "");
       console.error(`[notion] createPage failed (${res.status}): ${detail.slice(0, 400)}`);
       return null; // mirrors onError: continueRegularOutput -> Check Notion Success (no id)
     }
     const page = (await res.json()) as { id: string; url: string };
+    dlog(`created page id=${page.id}`);
     return { id: page.id, url: page.url };
   } catch (err) {
     console.error("[notion] createPage error:", err);
@@ -147,6 +154,7 @@ export async function attachTranscriptFile(
       headers: jsonHeaders(),
       body: JSON.stringify({ filename: rawName, content_type: "text/plain" }),
     });
+    dlog(`POST /file_uploads -> ${createRes.status}`);
     if (!createRes.ok) {
       console.error(`[notion] file_uploads create failed (${createRes.status})`);
       return;
@@ -164,13 +172,14 @@ export async function attachTranscriptFile(
       },
       body: form,
     });
+    dlog(`POST upload transcript -> ${uploadRes.status}`);
     if (!uploadRes.ok) {
       console.error(`[notion] transcript upload failed (${uploadRes.status})`);
       return;
     }
 
     // 3. Set Transcript File Property
-    await fetch(`${config.notion.baseUrl}/pages/${pageId}`, {
+    const setRes = await fetch(`${config.notion.baseUrl}/pages/${pageId}`, {
       method: "PATCH",
       headers: jsonHeaders(),
       body: JSON.stringify({
@@ -180,10 +189,14 @@ export async function attachTranscriptFile(
           },
         },
       }),
-    }).catch((e) => console.error("[notion] set transcript property error:", e));
+    }).catch((e) => {
+      console.error("[notion] set transcript property error:", e);
+      return null;
+    });
+    dlog(`PATCH set Transcript File property -> ${setRes?.status ?? "error"}`);
 
     // 4. Attach Transcript To Page (file block)
-    await fetch(`${config.notion.baseUrl}/blocks/${pageId}/children`, {
+    const attachRes = await fetch(`${config.notion.baseUrl}/blocks/${pageId}/children`, {
       method: "PATCH",
       headers: jsonHeaders(),
       body: JSON.stringify({
@@ -191,7 +204,11 @@ export async function attachTranscriptFile(
           { object: "block", type: "file", file: { type: "file_upload", file_upload: { id: upload.id } } },
         ],
       }),
-    }).catch((e) => console.error("[notion] attach transcript block error:", e));
+    }).catch((e) => {
+      console.error("[notion] attach transcript block error:", e);
+      return null;
+    });
+    dlog(`PATCH attach transcript block -> ${attachRes?.status ?? "error"}`);
   } catch (err) {
     console.error("[notion] attachTranscriptFile error:", err);
   }

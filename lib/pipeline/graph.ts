@@ -12,6 +12,10 @@ interface TokenCache {
 }
 let tokenCache: TokenCache | null = null;
 
+// CloudWatch debug logging for every Graph HTTP call. Never logs the bearer token
+// or client secret — only method, URL, and response status.
+const dlog = (msg: string): void => console.log(`[graph] ${msg}`);
+
 async function getToken(): Promise<string> {
   const now = Date.now();
   if (tokenCache && tokenCache.expiresAt > now + 60_000) {
@@ -51,6 +55,7 @@ async function authHeaders(): Promise<Record<string, string>> {
 async function graphGetJson(url: string, opts: { neverError?: boolean } = {}): Promise<any> {
   const res = await fetch(url, { headers: await authHeaders() });
   const data = await res.json().catch(() => ({}));
+  dlog(`GET ${url} -> ${res.status}`);
   if (!res.ok && !opts.neverError) {
     throw new Error(`Graph GET ${url} failed (${res.status}): ${JSON.stringify(data).slice(0, 400)}`);
   }
@@ -86,6 +91,7 @@ export async function createShareLink(userId: string, itemId: string): Promise<s
       headers: { ...(await authHeaders()), "Content-Type": "application/json" },
       body: JSON.stringify({ type: "view", scope: "organization" }),
     });
+    dlog(`POST createLink item=${itemId} -> ${res.status}`);
     if (!res.ok) return null;
     const data = (await res.json()) as { link?: { webUrl?: string } };
     return data.link?.webUrl ?? null;
@@ -127,6 +133,7 @@ export async function listTranscripts(
 export async function downloadTranscript(contentUrl: string): Promise<string> {
   const url = `${contentUrl}?$format=text/vtt`;
   const res = await fetch(url, { headers: await authHeaders() });
+  dlog(`GET transcript content -> ${res.status}`);
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
     throw new Error(`Graph transcript download failed (${res.status}): ${detail.slice(0, 400)}`);

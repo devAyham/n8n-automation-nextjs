@@ -44,11 +44,12 @@ const normalizeType = (raw: string): MeetingType => {
 
 export async function runPipeline(body: WebhookBody, log: Logger = () => {}): Promise<void> {
   // --- Get User By Email ---
+  log(`[step:get-user] looking up Microsoft user by email=${body.email}`);
   const userRes = await graph.getUserByEmail(body.email);
 
   // --- User Found? ---
   if (!(userRes.value?.length > 0)) {
-    log("User not found");
+    log(`[step:get-user] no Microsoft user found for email=${body.email} — ending`);
     await postToChannel(notices.userNotFound(body.email)); // Notify User Not Found
     return;
   }
@@ -61,16 +62,21 @@ export async function runPipeline(body: WebhookBody, log: Logger = () => {}): Pr
     meetingType: body.meetingType || "Other",
     systemMessage: body.systemMessage || "",
   };
+  log(`[step:get-user] resolved userId=${ctx.userId} type=${ctx.meetingType} targetWebUrl=${ctx.targetWebUrl}`);
 
   // --- List Recording Files ---
+  log(`[step:list-recordings] fetching /Recordings for userId=${ctx.userId}`);
   const recRes = await graph.listRecordingFiles(ctx.userId);
   const files: any[] = recRes.value ?? [];
+  log(`[step:list-recordings] got ${files.length} file(s)`);
 
   // --- Recording Present? (webUrl contains targetWebUrl) ---
-  const present =
-    files.filter((f) => safeDecode(f.webUrl || "").includes(safeDecode(ctx.targetWebUrl || ""))).length > 0;
-  if (!present) {
-    log("Recording not present");
+  const matchedByUrl = files.filter((f) =>
+    safeDecode(f.webUrl || "").includes(safeDecode(ctx.targetWebUrl || "")),
+  );
+  log(`[step:present-check] ${matchedByUrl.length}/${files.length} file(s) match the link`);
+  if (matchedByUrl.length === 0) {
+    log(`[step:present-check] no file matches targetWebUrl=${ctx.targetWebUrl} — ending`);
     await postToChannel(notices.recordingNotFound(ctx.userEmail, ctx.targetWebUrl)); // Notify Recording Not Found
     return;
   }
@@ -85,8 +91,14 @@ export async function runPipeline(body: WebhookBody, log: Logger = () => {}): Pr
       safeDecode(f.webUrl || "").includes(safeDecode(ctx.targetWebUrl || "")),
   );
   if (!recording) {
-    // n8n Filter with no matches ends the branch silently — replicate (log only).
-    log("No recording passed the Teams filter — ending (matches n8n silent dead-end)");
+    // A file matched the link but carried no Teams meeting metadata (ad-hoc "Meet now"
+    // or a non-Teams upload). Previously a silent dead-end — now surfaced to the user.
+    log(
+      `[step:teams-filter] ${matchedByUrl.length} file(s) matched the link but none passed the Teams filter — ` +
+        `apps=${JSON.stringify(matchedByUrl.map((f) => f.source?.application ?? null))}, ` +
+        `hasThread=${JSON.stringify(matchedByUrl.map((f) => !!f.source?.threadId))}`,
+    );
+    await postToChannel(notices.notRecognized(ctx.userEmail, ctx.targetWebUrl)); // Notify Not Recognized
     return;
   }
 
@@ -99,24 +111,31 @@ export async function runPipeline(body: WebhookBody, log: Logger = () => {}): Pr
     recordingName: recording.name as string,
     recordingWebUrl: recording.webUrl as string,
   };
+  log(`[step:extract-info] recordingId=${rec.recordingId} name="${rec.recordingName}" threadId=${rec.threadId}`);
 
   // --- Share Recording Org-Wide (best-effort) ---
   const shareWebUrl = await graph.createShareLink(ctx.userId, rec.recordingId);
+  log(
+    `[step:share-link] ${shareWebUrl ? `created org-wide link=${shareWebUrl}` : "createLink failed — falling back to recordingWebUrl"}`,
+  );
 
   // --- Build Join URL ---
   const filterValue = `https://teams.microsoft.com/l/meetup-join/${rec.threadId}/0?context={"Tid":"${rec.tenantId}","Oid":"${rec.organizerId}"}`;
 
   // --- Resolve Online Meeting (neverError) ---
+  log(`[step:resolve-meeting] resolving onlineMeeting by JoinWebUrl=${filterValue}`);
   const resolveRes = await graph.resolveOnlineMeeting(ctx.userId, filterValue);
 
   // --- Meeting Found? -> else calendar fallback ---
   let onlineMeeting: any | undefined = resolveRes.value?.[0];
+  log(`[step:resolve-meeting] direct resolve returned ${resolveRes.value?.length ?? 0} match(es)`);
   if (!(resolveRes.value?.length && resolveRes.value.length > 0)) {
-    log("Direct resolve empty — trying calendar fallback");
+    log(`[step:calendar-fallback] direct resolve empty — listing calendar events`);
 
     // --- List Calendar Events ---
     const eventsRes = await graph.listCalendarEvents(ctx.userId);
     const events: any[] = eventsRes.value ?? [];
+    log(`[step:calendar-fallback] got ${events.length} calendar event(s)`);
 
     // --- Match Event By Thread (port of the Code node) ---
     const threadId = String(rec.threadId || "").toLowerCase();
@@ -131,14 +150,18 @@ export async function runPipeline(body: WebhookBody, log: Logger = () => {}): Pr
     if (match) {
       const authoritativeJoinUrl: string = match.onlineMeeting.joinUrl;
       const reFilter = authoritativeJoinUrl.replace(/'/g, "''");
+      log(`[step:calendar-fallback] matched a calendar event — re-resolving by its joinUrl`);
       // --- Re-Resolve Online Meeting ---
       const reResolve = await graph.resolveOnlineMeeting(ctx.userId, reFilter);
       onlineMeeting = reResolve.value?.[0];
+      log(`[step:calendar-fallback] re-resolve returned ${reResolve.value?.length ?? 0} match(es)`);
+    } else {
+      log(`[step:calendar-fallback] no calendar event matched threadId=${threadId}`);
     }
 
     if (!onlineMeeting) {
       const reason = resolveRes.error?.message || "No matching online meeting or calendar event found.";
-      log(`Meeting unresolved: ${reason}`);
+      log(`[step:resolve-meeting] unresolved — ${reason}`);
       await postToChannel(notices.unresolved(rec.recordingName, ctx.userEmail, reason)); // Notify Unresolved
       return;
     }
@@ -161,38 +184,49 @@ export async function runPipeline(body: WebhookBody, log: Logger = () => {}): Pr
     startDateTime: om.startDateTime,
     recordingUrl: shareWebUrl ?? rec.recordingWebUrl,
   };
+  log(
+    `[step:meeting-metadata] meetingId=${meta.meetingId} title="${meta.title}" start=${meta.startDateTime} ` +
+      `participants=${meta.participants.length}`,
+  );
 
   // --- Fetch Transcript List ---
+  log(`[step:transcript-list] fetching transcripts for meetingId=${meta.meetingId}`);
   const transRes = await graph.listTranscripts(ctx.userId, meta.meetingId);
 
   // --- Transcript Available? ---
   if (!(transRes.value?.length > 0)) {
-    log("No transcript available");
+    log(`[step:transcript-list] no transcript available for meetingId=${meta.meetingId} — ending`);
     await postToChannel(notices.noTranscript(meta.title, ctx.userEmail)); // Notify No Transcript
     return;
   }
+  log(`[step:transcript-list] got ${transRes.value.length} transcript(s)`);
 
   // --- Download Transcript (VTT) ---
   const vtt = await graph.downloadTranscript(transRes.value[0].transcriptContentUrl);
 
   // --- Prepare Transcript Text + Clean VTT Formatting ---
   const transcriptClean = cleanVtt(vtt);
+  log(`[step:transcript-download] vtt ${vtt.length} chars -> cleaned ${transcriptClean.length} chars`);
 
   // --- Determine Meeting Type (Switch) ---
   const type = normalizeType(ctx.meetingType);
+  log(`[step:determine-type] raw="${ctx.meetingType}" resolved="${type}"`);
 
   // --- Generate <X> Summary (agent) ---
+  log(`[step:ai-summary] generating ${type} summary (transcript ${transcriptClean.length} chars)`);
   let output: string | Record<string, unknown> | null | undefined;
   try {
     output = await runAgent(type, ctx.systemMessage, meta, transcriptClean);
+    log(`[step:ai-summary] completed — output type=${typeof output === "object" ? "structured" : typeof output}`);
   } catch (err) {
     if (err instanceof AiSummaryError && type !== "Development") {
       // Sales/BA/Other: onError continueErrorOutput -> Notify AI Failure
-      log(`AI summarization failed: ${err.message}`);
+      log(`[step:ai-summary] failed: ${err.message}`);
       await postToChannel(notices.aiFailure(meta.title, ctx.userEmail));
       return;
     }
     // Development has no error branch in the workflow -> propagate (hard fail).
+    log(`[step:ai-summary] hard-fail (type=${type}): ${(err as Error)?.message}`);
     throw err;
   }
 
@@ -215,12 +249,16 @@ export async function runPipeline(body: WebhookBody, log: Logger = () => {}): Pr
   };
 
   // --- Create Notion Page ---
+  log(`[step:notion-create] creating page title="${notionData.meetingTitle}" customer="${notionData.customer}"`);
   const page = await notion.createPage(notionData, content);
 
   // --- Check Notion Success ---
   if (page?.id) {
+    log(`[step:notion-create] created page id=${page.id} url=${page.url}`);
     // --- Create File Upload -> ... -> Attach Transcript To Page (best-effort) ---
+    log(`[step:attach-transcript] attaching transcript file to page id=${page.id}`);
     await notion.attachTranscriptFile(page.id, meta.title, transcriptClean);
+    log(`[step:attach-transcript] done`);
 
     // --- Prepare Success Message -> Send Slack Notification ---
     await postToChannel(
@@ -233,10 +271,10 @@ export async function runPipeline(body: WebhookBody, log: Logger = () => {}): Pr
         notionUrl: page.url,
       }),
     );
-    log(`Done — Notion page ${page.url}`);
+    log(`[step:done] success — Notion page ${page.url}`);
   } else {
     // --- Prepare Failure Message -> Send Slack Notification ---
-    log("Notion page creation failed");
+    log(`[step:notion-create] page creation failed (see [notion] logs above)`);
     await postToChannel(notices.failure(notionData.meetingTitle, notionData.meetingDate));
   }
 }

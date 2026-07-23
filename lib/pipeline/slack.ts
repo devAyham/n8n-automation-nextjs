@@ -36,6 +36,9 @@ export const notices = {
   recordingNotFound: (userEmail: string, targetWebUrl: string): string =>
     `⚠️ *Recording not found or not ready yet*\n\n*Requested by:* ${userEmail}\n*Link:* ${targetWebUrl}\n\nIt may still be uploading — try again in a few minutes.`,
 
+  notRecognized: (userEmail: string, targetWebUrl: string): string =>
+    `⚠️ *Recording found but not recognized as a Teams meeting*\n\n*Requested by:* ${userEmail}\n*Link:* ${targetWebUrl}\n\nA matching file was found in OneDrive, but it's missing the Teams meeting metadata (organizer/thread), so the transcript can't be fetched. This usually happens with ad-hoc 'Meet now' recordings or non-Teams uploads.`,
+
   unresolved: (recordingName: string, userEmail: string, reason: string): string =>
     `⚠️ *Could not resolve the meeting for this recording*\n\n*Recording:* ${recordingName}\n*Requested by:* ${userEmail}\n*Reason:* ${reason}\n\nNo matching Teams meeting or calendar event was found — ad-hoc 'Meet now' recordings often can't be resolved via Graph, so the transcript couldn't be fetched.`,
 
