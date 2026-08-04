@@ -6,6 +6,7 @@ import { buildNotionContent } from "./format";
 import { runAgent, type MeetingType, type MeetingMeta } from "./openai";
 import { AiSummaryError } from "./errors";
 import { postToChannel, notices } from "./slack";
+import { createTrace, type RunTrace } from "./failure";
 
 /**
  * Faithful 1:1 orchestration of the n8n workflow graph. Node names from the
@@ -42,7 +43,20 @@ const normalizeType = (raw: string): MeetingType => {
   }
 };
 
-export async function runPipeline(body: WebhookBody, log: Logger = () => {}): Promise<void> {
+export async function runPipeline(
+  body: WebhookBody,
+  rawLog: Logger = () => {},
+  trace: RunTrace = createTrace(body),
+): Promise<void> {
+  // Every stage already announces itself as `[step:name]`; reuse that to keep
+  // `trace.step` current so a failure notice can say where it died — no extra
+  // bookkeeping line per stage.
+  const log: Logger = (msg) => {
+    const m = /^\[step:([a-z-]+)\]/.exec(msg);
+    if (m) trace.step = m[1];
+    rawLog(msg);
+  };
+
   // --- Get User By Email ---
   log(`[step:get-user] looking up Microsoft user by email=${body.email}`);
   const userRes = await graph.getUserByEmail(body.email);
@@ -112,6 +126,7 @@ export async function runPipeline(body: WebhookBody, log: Logger = () => {}): Pr
     recordingWebUrl: recording.webUrl as string,
   };
   log(`[step:extract-info] recordingId=${rec.recordingId} name="${rec.recordingName}" threadId=${rec.threadId}`);
+  trace.recordingName = rec.recordingName;
 
   // --- Share Recording Org-Wide (best-effort) ---
   const shareWebUrl = await graph.createShareLink(ctx.userId, rec.recordingId);
@@ -188,6 +203,7 @@ export async function runPipeline(body: WebhookBody, log: Logger = () => {}): Pr
     `[step:meeting-metadata] meetingId=${meta.meetingId} title="${meta.title}" start=${meta.startDateTime} ` +
       `participants=${meta.participants.length}`,
   );
+  trace.meetingTitle = meta.title;
 
   // --- Fetch Transcript List ---
   log(`[step:transcript-list] fetching transcripts for meetingId=${meta.meetingId}`);
@@ -225,7 +241,9 @@ export async function runPipeline(body: WebhookBody, log: Logger = () => {}): Pr
       await postToChannel(notices.aiFailure(meta.title, ctx.userEmail));
       return;
     }
-    // Development has no error branch in the workflow -> propagate (hard fail).
+    // Development has no error branch in the workflow -> propagate. It no longer
+    // dies silently: notifyFailure() in start.ts classifies AiSummaryError and
+    // posts the same "AI summarization failed" notice the other types get.
     log(`[step:ai-summary] hard-fail (type=${type}): ${(err as Error)?.message}`);
     throw err;
   }

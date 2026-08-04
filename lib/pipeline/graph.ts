@@ -1,4 +1,5 @@
 import { config } from "./config";
+import { GraphError } from "./errors";
 
 /**
  * Microsoft Graph client. Replaces the n8n "MicroSoft Entra Graph Auth" OAuth2
@@ -37,7 +38,12 @@ async function getToken(): Promise<string> {
   });
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
-    throw new Error(`Graph token request failed (${res.status}): ${detail.slice(0, 400)}`);
+    throw new GraphError({
+      message: `Graph token request failed (${res.status}): ${detail.slice(0, 400)}`,
+      status: res.status,
+      code: "TokenRequestFailed",
+      url,
+    });
   }
   const data = (await res.json()) as { access_token: string; expires_in: number };
   tokenCache = {
@@ -51,13 +57,35 @@ async function authHeaders(): Promise<Record<string, string>> {
   return { Authorization: `Bearer ${await getToken()}` };
 }
 
+/**
+ * Build a GraphError from a Graph error payload. Graph nests the specific reason
+ * in `error.innerError.code`; `error.code` is the generic bucket ("Forbidden").
+ * Prefer the inner one — it's what distinguishes a tenant policy block from a
+ * missing permission.
+ */
+interface GraphErrorBody {
+  error?: { code?: string; message?: string; innerError?: { code?: string } };
+}
+
+function graphErrorFrom(url: string, status: number, data: unknown): GraphError {
+  const err = (data as GraphErrorBody | null | undefined)?.error ?? {};
+  const code: string | null = err.innerError?.code ?? err.code ?? null;
+  const detail: string = err.message ?? JSON.stringify(data ?? {}).slice(0, 400);
+  return new GraphError({
+    message: `Graph ${status}${code ? ` ${code}` : ""}: ${detail}`,
+    status,
+    code,
+    url,
+  });
+}
+
 /** GET a Graph URL and parse JSON. Throws on non-2xx unless `neverError`. */
 async function graphGetJson(url: string, opts: { neverError?: boolean } = {}): Promise<any> {
   const res = await fetch(url, { headers: await authHeaders() });
   const data = await res.json().catch(() => ({}));
   dlog(`GET ${url} -> ${res.status}`);
   if (!res.ok && !opts.neverError) {
-    throw new Error(`Graph GET ${url} failed (${res.status}): ${JSON.stringify(data).slice(0, 400)}`);
+    throw graphErrorFrom(url, res.status, data);
   }
   return data; // on error + neverError, this carries { error: {...} } (mirrors n8n)
 }
@@ -135,8 +163,16 @@ export async function downloadTranscript(contentUrl: string): Promise<string> {
   const res = await fetch(url, { headers: await authHeaders() });
   dlog(`GET transcript content -> ${res.status}`);
   if (!res.ok) {
-    const detail = await res.text().catch(() => "");
-    throw new Error(`Graph transcript download failed (${res.status}): ${detail.slice(0, 400)}`);
+    // The body is normally VTT text, but on failure Graph returns its JSON error
+    // shape — parse it so the tenant-policy code survives to the notifier.
+    const raw = await res.text().catch(() => "");
+    let parsed: unknown = null;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      parsed = { error: { message: raw.slice(0, 400) } };
+    }
+    throw graphErrorFrom(url, res.status, parsed);
   }
   return res.text();
 }

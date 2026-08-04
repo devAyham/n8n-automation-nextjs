@@ -48,6 +48,38 @@ export const notices = {
   aiFailure: (title: string, userEmail: string): string =>
     `❌ *AI summarization failed*\n\n*Meeting:* ${title}\n*Requested by:* ${userEmail}\n\nThe recording was not summarized — check the execution log for details.`,
 
+  /* ---- Fallback notices: every failure path that previously died silently ---- */
+
+  // Tenant-level kill switch (MC1393806, enforced late July 2026). Permanent
+  // until an admin acts. Kept short and non-technical: the requester can't fix
+  // this themselves, so the notice only tells them who can. The Graph error code
+  // and full detail are in the server logs for whoever does the fixing.
+  transcriptApiDisabled: (context: string, userEmail: string): string =>
+    `🚫 *Transcript access is turned off*\n\n${context}\n*Requested by:* ${userEmail}\n\n` +
+    `This recording couldn't be summarized because transcript access is disabled for your organization.\n\n` +
+    `Ask your IT / Teams admin to turn on *Transcript API access* in the Teams admin center, then send this recording again.`,
+
+  graphAccessDenied: (context: string, userEmail: string, detail: string): string =>
+    `🚫 *Microsoft Graph denied the request*\n\n${context}\n*Requested by:* ${userEmail}\n*Reason:* ${detail}\n\n` +
+    `The app's Graph permissions, admin consent, or the Teams application access policy likely need attention.`,
+
+  graphThrottled: (context: string, userEmail: string): string =>
+    `⏳ *Microsoft Graph throttled the request*\n\n${context}\n*Requested by:* ${userEmail}\n\n` +
+    `Too many requests hit Graph at once. Nothing was processed — try again in a few minutes.`,
+
+  graphUnavailable: (context: string, userEmail: string, detail: string): string =>
+    `🔌 *Microsoft Graph is unavailable*\n\n${context}\n*Requested by:* ${userEmail}\n*Reason:* ${detail}\n\n` +
+    `This is usually transient — try again shortly.`,
+
+  configMissing: (userEmail: string, detail: string): string =>
+    `🔧 *The pipeline is misconfigured*\n\n*Requested by:* ${userEmail}\n*Reason:* ${detail}\n\n` +
+    `A required environment variable is missing on the server. No recordings can be processed until it's set.`,
+
+  // Last-resort catch-all: an unexpected throw with no specific branch.
+  unexpected: (context: string, userEmail: string, step: string, detail: string): string =>
+    `❌ *Processing failed unexpectedly*\n\n${context}\n*Requested by:* ${userEmail}\n*Failed at:* \`${step}\`\n*Error:* ${detail}\n\n` +
+    `This one wasn't anticipated — check the server logs for the full stack trace.`,
+
   success: (params: {
     meetingTitle: string;
     meetingDate: string;
